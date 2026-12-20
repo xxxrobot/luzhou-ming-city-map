@@ -43,6 +43,7 @@ try {
     ['tianhougong', 'tianhougong.png'],
     ['xianxue', 'xianxue.png'],
     ['xiaoyaojin', 'xiaoyaojin.png'],
+    ['jindouwei', 'jindouwei.png'],
     ['baogongci', 'baogongci.png'],
     ['zhenhuailou', 'zhenhuailou.png'],
     ['wenchanggong', 'wenchanggong.png'],

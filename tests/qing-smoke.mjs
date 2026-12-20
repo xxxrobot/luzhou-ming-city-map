@@ -1,5 +1,6 @@
 import { launchBrowser } from './browser.mjs';
 import { QING_CENSUS_SITES } from '../qing/src/qing-census.js';
+import { LAKES, WATERWAYS, HOTSPOTS } from '../qing/src/layout.js';
 
 const baseUrl = process.env.QING_MAP_URL || 'http://127.0.0.1:4173/qing/';
 const browser = await launchBrowser();
@@ -51,6 +52,7 @@ const initial = await page.evaluate(() => {
     count: ids.length,
     ids,
     stats: window.__LUZHOU__.city.stats,
+    jindouwei: (() => { const h = window.__LUZHOU__.hotspots.find((x) => x.id === 'jindouwei'); return { position: h.position, alias: h.alias, body: h.body }; })(),
     timers: Object.keys(window.__LUZHOU__),
   };
 });
@@ -65,6 +67,11 @@ check('Qing hotspot count', initial.count === 68, initial.count);
 check('Qing new landmarks registered', ['gongyuan', 'tianhougong'].every((id) => initial.ids.includes(id)), initial.ids.join(','));
 check('Qing recognized census buildings registered', QING_CENSUS_SITES.length === 34 && QING_CENSUS_SITES.every((site) => initial.ids.includes(site.id)), `${QING_CENSUS_SITES.length} recognized sites`);
 check('Qing hotspot ids unique', new Set(initial.ids).size === initial.ids.length, initial.ids.length);
+// Jindouwei belongs south of the Jindou canal. Its 1803 water surface must not use the old northwest coordinate.
+const jw = LAKES.jindouwei;
+const westCanal = WATERWAYS.jindou.filter(([x]) => x <= -45);
+check('Jindouwei moved south of Jindou canal', jw.center[1] > Math.max(...westCanal.map(([, z]) => z)) && jw.center[1] === -8, `${jw.center.join(',')}`);
+check('Jindouwei hotspot follows relocated lake', HOTSPOTS.find((h) => h.id === 'jindouwei').alias.includes('金斗河南') && initial.jindouwei.position[0] === jw.center[0] && initial.jindouwei.position[2] === jw.center[1], `${initial.jindouwei.position.join(',')}/${initial.jindouwei.alias}`);
 check('Ming-specific sites not carried into Qing set', ['lvzhouwei', 'chayuan', 'fangshengchi', 'jingxianshuyuan'].every((id) => !initial.ids.includes(id)), '');
 check('Qing renamed names present', initial.renamed.xiaoyaojin === '窦家池' && initial.renamed.zhenhuailou === '镇淮楼' && initial.renamed.sipailou === '四牌楼', JSON.stringify(initial.renamed));
 check('left panel fits', initial.leftOverflow <= 1, initial.leftOverflow);
