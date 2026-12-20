@@ -163,11 +163,14 @@ function makeBoat(m, scale = 1) {
 
 function addLotusInstances(group, m, lake) {
   const rand = mulberry32(lake.seed * 17 + 3);
+  const padCount = lake.pads ?? 74;
+  const flowerCount = lake.flowers ?? 20;
+  const flowerEvery = lake.flowerEvery ?? 7;
   const padGeo = new THREE.CircleGeometry(0.22, 8);
   padGeo.rotateX(-Math.PI / 2);
-  const pads = new THREE.InstancedMesh(padGeo, m.lotus, 74);
+  const pads = new THREE.InstancedMesh(padGeo, m.lotus, padCount);
   const flowerGeo = new THREE.SphereGeometry(0.075, 6, 5);
-  const flowers = new THREE.InstancedMesh(flowerGeo, m.lotusPink, 20);
+  const flowers = new THREE.InstancedMesh(flowerGeo, m.lotusPink, flowerCount);
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
   const pos = new THREE.Vector3();
@@ -178,7 +181,7 @@ function addLotusInstances(group, m, lake) {
   let placed = 0;
   let f = 0;
   let guard = 0;
-  while (placed < 74 && guard++ < 400) {
+  while (placed < padCount && guard++ < padCount * 6) {
     const a = rand() * TAU;
     const rr = Math.sqrt(rand()) * 0.86;
     const x = cx + Math.cos(a) * rx * rr;
@@ -194,7 +197,7 @@ function addLotusInstances(group, m, lake) {
     const green = 0.72 + rand() * 0.28;
     color.setRGB(0.32 * green, 0.5 * green, 0.28 * green);
     pads.setColorAt(placed, color);
-    if (placed % 7 === 0 && f < 20) {
+    if (placed % flowerEvery === 0 && f < flowerCount) {
       pos.y = 0.22;
       scl.setScalar(0.7 + rand() * 0.5);
       matrix.compose(pos, quat, scl);
@@ -253,6 +256,17 @@ function buildLakes(waterGroup, m) {
   islands.baogong = { center: LAKES.xianghuadun.center, radii: LAKES.xianghuadun.radii, points: xhd, y: 0.19 };
   addFlatShape(waterGroup, shapeFromPlan(lakePolygon(LAKES.xianghuadun.center, [LAKES.xianghuadun.radii[0] * 1.12, LAKES.xianghuadun.radii[1] * 1.12], LAKES.xianghuadun.seed + 1, 48, 0.045)), 0.17, m.mud, 1 / 8);
   addFlatShape(waterGroup, shapeFromPlan(xhd), 0.19, m.field, 1 / 8);
+
+  // 放生池：天王寺后（北侧）的城中寺属池沼，与城外护城河、包河并不相连。
+  const fsc = LAKES.fangshengchi;
+  const fscBank = lakePolygon(fsc.center, [fsc.radii[0] * 1.07, fsc.radii[1] * 1.07], fsc.seed + 1, 48, 0.06);
+  addFlatShape(waterGroup, shapeFromPlan(fscBank), 0.086, m.stoneDark, 1 / 8);
+  const fscInner = lakePolygon(fsc.center, [fsc.radii[0] * 0.96, fsc.radii[1] * 0.94], fsc.seed + 2, 48, 0.06);
+  addFlatShape(waterGroup, shapeFromPlan(fscInner), 0.098, m.mud, 1 / 8);
+  const fscWater = lakePolygon(fsc.center, fsc.radii, fsc.seed, 48, 0.06);
+  polys.fangshengchi = fscWater;
+  addFlatShape(waterGroup, shapeFromPlan(fscWater), 0.126, m.water, 1 / 8);
+  addLotusInstances(waterGroup, m, fsc);
 
   return { polys, islands };
 }

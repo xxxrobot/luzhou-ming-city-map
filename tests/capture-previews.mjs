@@ -72,6 +72,8 @@ for (const [id, name] of [
   ['jingxianshuyuan', 'jingxianshuyuan.png'],
   ['dongyuemiao', 'dongyuemiao.png'],
   ['wanshousi', 'wanshousi.png'],
+  ['tianwangsi', 'tianwangsi.png'],
+  ['fangshengchi', 'fangshengchi.png'],
   ['yongfengcang', 'yongfengcang.png'],
   ['shenmingting', 'shenmingting.png'],
   ['gongguan', 'gongguan.png'],

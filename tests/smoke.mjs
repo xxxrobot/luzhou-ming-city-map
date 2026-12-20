@@ -50,6 +50,7 @@ const initial = await page.evaluate(() => {
     hasRecentAdditions: ['jingxianshuyuan', 'dongyuemiao', 'yongfengcang', 'huimincang', 'nantan', 'gongguan']
       .every((id) => window.__LUZHOU__.hotspots.some((item) => item.id === id)),
     hasRiverAdditions: ['silihe', 'banqiaohe'].every((id) => window.__LUZHOU__.hotspots.some((item) => item.id === id)),
+    hasFangshengchi: window.__LUZHOU__.hotspots.some((item) => item.id === 'fangshengchi'),
   };
 });
 check('document title', initial.title.includes('庐州城图'), initial.title);
@@ -65,7 +66,8 @@ check('seven gates generated', initial.stats.gates === 7, initial.stats.gates);
 check('Wanli-map additions registered', initial.hasWanliAdditions);
 check('Recent clear-reading additions registered', initial.hasRecentAdditions);
 check('Sili and Banqiao river markers registered', initial.hasRiverAdditions);
-check('hotspot catalog count', initial.hotspotCount === 66, String(initial.hotspotCount));
+check('Fangzheng release pond registered behind Tianwang Temple', initial.hasFangshengchi);
+check('hotspot catalog count', initial.hotspotCount === 67, String(initial.hotspotCount));
 
 // 0. 3D picking through the canvas (labels hidden)
 await page.evaluate(() => document.querySelector('#layer-labels').click());

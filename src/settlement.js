@@ -9,7 +9,7 @@ import {
 import { computeCityFrames } from './fortifications.js';
 import { addBox, addCylinder, createGroup } from './architecture.js';
 
-const ALL_LAKES = [LAKES.xiaoyao, LAKES.jindouwei, LAKES.baogong];
+const ALL_LAKES = [LAKES.xiaoyao, LAKES.jindouwei, LAKES.baogong, LAKES.fangshengchi];
 // 南淝河在环内借北、东护城河而过；城外只剩上游入濠和下游出濠两段。
 const FEISHUI_REACHES = [WATERWAYS.feishuiUpstream, WATERWAYS.feishuiDownstream];
 // WATERWAYS 存的是 [x,z] 数组，而 geometry.distanceToPolyline 面向 {x,z} 点对象；
