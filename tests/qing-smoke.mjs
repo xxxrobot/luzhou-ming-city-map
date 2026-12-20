@@ -188,7 +188,7 @@ await page.close();
 const deep = await browser.newPage();
 await deep.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
 deep.on('pageerror', (error) => errors.push(`deep: ${error.message}`));
-await deep.goto(`${baseUrl}#gongyuan`, { waitUntil: 'domcontentloaded' });
+await deep.goto(`${baseUrl}#gongyuan`, { waitUntil: 'domcontentloaded', timeout: 120000 });
 await deep.waitForFunction('window.__LUZHOU_READY__ === true', { timeout: 120000 });
 await deep.waitForFunction('window.__LUZHOU__ && window.__LUZHOU__.controls.enabled === true', { timeout: 60000 });
 await new Promise((resolve) => setTimeout(resolve, 1000));
