@@ -142,7 +142,11 @@ await new Promise((resolve) => setTimeout(resolve, 500));
 await page.evaluate(() => window.__LUZHOU__.overview());
 await settle(page, 1800);
 await page.evaluate(() => document.querySelector('#layer-water').click());
-await new Promise((resolve) => setTimeout(resolve, 900));
+await page.waitForFunction(
+  "document.querySelector('.map-label[data-id=\"jindouhe\"]')?.classList.contains('is-hidden') === true",
+  { timeout: 8000 },
+).catch(() => {});
+await new Promise((resolve) => setTimeout(resolve, 200));
 const waterOff = await page.evaluate(() => ({
   visible: window.__LUZHOU__.city.groups.water.visible,
   labelHidden: !window.__LUZHOU__.hotspots.find((h) => h.id === 'jindouhe' && h.layer === 'water' && h.priority === 1) || document.querySelector('.map-label[data-id="jindouhe"]').classList.contains('is-hidden'),
