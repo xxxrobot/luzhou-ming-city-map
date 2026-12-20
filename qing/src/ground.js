@@ -257,7 +257,7 @@ function buildLakes(waterGroup, m) {
   addFlatShape(waterGroup, shapeFromPlan(lakePolygon(LAKES.xianghuadun.center, [LAKES.xianghuadun.radii[0] * 1.12, LAKES.xianghuadun.radii[1] * 1.12], LAKES.xianghuadun.seed + 1, 48, 0.045)), 0.17, m.mud, 1 / 8);
   addFlatShape(waterGroup, shapeFromPlan(xhd), 0.19, m.field, 1 / 8);
 
-  // 清嘉庆版不把仅在明万历图见到的放生池列为确定水景；如清版数据未启用该池，就不生成它。
+  // 清嘉庆版保留天王寺后的放生池；它与城西南的金斗圩是两处独立水体，各有岸线。
   const fsc = LAKES.fangshengchi;
   if (fsc) {
     const fscBank = lakePolygon(fsc.center, [fsc.radii[0] * 1.07, fsc.radii[1] * 1.07], fsc.seed + 1, 48, 0.06);

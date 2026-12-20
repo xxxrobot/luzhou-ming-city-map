@@ -44,6 +44,7 @@ try {
     ['xianxue', 'xianxue.png'],
     ['xiaoyaojin', 'xiaoyaojin.png'],
     ['jindouwei', 'jindouwei.png'],
+    ['fangshengchi', 'fangshengchi.png'],
     ['baogongci', 'baogongci.png'],
     ['zhenhuailou', 'zhenhuailou.png'],
     ['wenchanggong', 'wenchanggong.png'],

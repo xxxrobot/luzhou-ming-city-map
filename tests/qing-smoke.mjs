@@ -63,16 +63,25 @@ check('overview explicitly says Qing Jiaqing and not Ming', initial.infoText.inc
 check('overview mentions new Qing topics', initial.infoText.includes('贡院') && initial.infoText.includes('天后宫') && initial.infoText.includes('窦家池'), '');
 check('Qing tour has eight stops', initial.tourCount === 8, initial.tourCount);
 check('layers complete', initial.layers === 7, initial.layers);
-check('Qing hotspot count', initial.count === 68, initial.count);
+check('Qing hotspot count', initial.count === 69, initial.count);
 check('Qing new landmarks registered', ['gongyuan', 'tianhougong'].every((id) => initial.ids.includes(id)), initial.ids.join(','));
 check('Qing recognized census buildings registered', QING_CENSUS_SITES.length === 34 && QING_CENSUS_SITES.every((site) => initial.ids.includes(site.id)), `${QING_CENSUS_SITES.length} recognized sites`);
 check('Qing hotspot ids unique', new Set(initial.ids).size === initial.ids.length, initial.ids.length);
-// Jindouwei belongs south of the Jindou canal. Its 1803 water surface must not use the old northwest coordinate.
+// Jindouwei belongs south of the Jindou canal; the temple release pond is a separate, non-overlapping water body.
 const jw = LAKES.jindouwei;
+const fp = LAKES.fangshengchi;
 const westCanal = WATERWAYS.jindou.filter(([x]) => x <= -45);
-check('Jindouwei moved south of Jindou canal', jw.center[1] > Math.max(...westCanal.map(([, z]) => z)) && jw.center[1] === -8, `${jw.center.join(',')}`);
+check('Jindouwei moved south of Jindou canal', jw.center[1] > Math.max(...westCanal.map(([, z]) => z)) && jw.center[1] === 51, `${jw.center.join(',')}`);
 check('Jindouwei hotspot follows relocated lake', HOTSPOTS.find((h) => h.id === 'jindouwei').alias.includes('金斗河南') && initial.jindouwei.position[0] === jw.center[0] && initial.jindouwei.position[2] === jw.center[1], `${initial.jindouwei.position.join(',')}/${initial.jindouwei.alias}`);
-check('Ming-specific sites not carried into Qing set', ['lvzhouwei', 'chayuan', 'fangshengchi', 'jingxianshuyuan'].every((id) => !initial.ids.includes(id)), '');
+const lakeGap = (() => {
+  const a = jw, b = fp, ar = a.radii.map((r) => r * 1.07), br = b.radii.map((r) => r * 1.07);
+  const gx = Math.max(0, Math.abs(a.center[0] - b.center[0]) - ar[0] - br[0]);
+  const gz = Math.max(0, Math.abs(a.center[1] - b.center[1]) - ar[1] - br[1]);
+  return Math.hypot(gx, gz);
+})();
+check('Jindouwei and release pond are separate non-overlapping lakes', lakeGap > 20 && !(Math.abs(jw.center[0] - fp.center[0]) < jw.radii[0] + fp.radii[0] && Math.abs(jw.center[1] - fp.center[1]) < jw.radii[1] + fp.radii[1]), `bank gap ${lakeGap.toFixed(1)} units`);
+check('Release pond is present in Qing edition as a distinct site', initial.ids.includes('fangshengchi') && HOTSPOTS.find((h) => h.id === 'fangshengchi').alias.includes('寺属护生池沼'), '');
+check('Ming-specific sites not carried into Qing set', ['lvzhouwei', 'chayuan', 'jingxianshuyuan'].every((id) => !initial.ids.includes(id)), '');
 check('Qing renamed names present', initial.renamed.xiaoyaojin === '窦家池' && initial.renamed.zhenhuailou === '镇淮楼' && initial.renamed.sipailou === '四牌楼', JSON.stringify(initial.renamed));
 check('left panel fits', initial.leftOverflow <= 1, initial.leftOverflow);
 check('overview card fits', initial.infoOverflow <= 1, initial.infoOverflow);
@@ -93,6 +102,7 @@ for (const [id, title, must] of [
   ['sanfangmiao', '三坊庙', ['五显庙', '三坊庙巷']],
   ['luzhouying', '庐州营', ['绿营', '贡院', '隔街相望']],
   ['huoshenmiao', '火神庙', ['火德真君', '祈禳', '示意']],
+  ['fangshengchi', '放生池', ['天王寺后', '金斗圩', '互不相连', '不重叠']],
 ]) {
   await page.evaluate((hotspotId) => window.__LUZHOU__.focusHotspot(hotspotId), id);
   await settle(page);
