@@ -45,6 +45,10 @@ try {
     ['xiaoyaojin', 'xiaoyaojin.png'],
     ['baogongci', 'baogongci.png'],
     ['zhenhuailou', 'zhenhuailou.png'],
+    ['wenchanggong', 'wenchanggong.png'],
+    ['baiheguan', 'baiheguan.png'],
+    ['luohansi', 'luohansi.png'],
+    ['luzhouying', 'luzhouying.png'],
   ]) {
     await page.evaluate((hotspotId) => window.__LUZHOU__.focusHotspot(hotspotId), id);
     await settle(page);

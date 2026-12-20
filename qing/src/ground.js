@@ -257,16 +257,18 @@ function buildLakes(waterGroup, m) {
   addFlatShape(waterGroup, shapeFromPlan(lakePolygon(LAKES.xianghuadun.center, [LAKES.xianghuadun.radii[0] * 1.12, LAKES.xianghuadun.radii[1] * 1.12], LAKES.xianghuadun.seed + 1, 48, 0.045)), 0.17, m.mud, 1 / 8);
   addFlatShape(waterGroup, shapeFromPlan(xhd), 0.19, m.field, 1 / 8);
 
-  // 放生池：天王寺后（北侧）的城中寺属池沼，与城外护城河、包河并不相连。
+  // 清嘉庆版不把仅在明万历图见到的放生池列为确定水景；如清版数据未启用该池，就不生成它。
   const fsc = LAKES.fangshengchi;
-  const fscBank = lakePolygon(fsc.center, [fsc.radii[0] * 1.07, fsc.radii[1] * 1.07], fsc.seed + 1, 48, 0.06);
-  addFlatShape(waterGroup, shapeFromPlan(fscBank), 0.086, m.stoneDark, 1 / 8);
-  const fscInner = lakePolygon(fsc.center, [fsc.radii[0] * 0.96, fsc.radii[1] * 0.94], fsc.seed + 2, 48, 0.06);
-  addFlatShape(waterGroup, shapeFromPlan(fscInner), 0.098, m.mud, 1 / 8);
-  const fscWater = lakePolygon(fsc.center, fsc.radii, fsc.seed, 48, 0.06);
-  polys.fangshengchi = fscWater;
-  addFlatShape(waterGroup, shapeFromPlan(fscWater), 0.126, m.water, 1 / 8);
-  addLotusInstances(waterGroup, m, fsc);
+  if (fsc) {
+    const fscBank = lakePolygon(fsc.center, [fsc.radii[0] * 1.07, fsc.radii[1] * 1.07], fsc.seed + 1, 48, 0.06);
+    addFlatShape(waterGroup, shapeFromPlan(fscBank), 0.086, m.stoneDark, 1 / 8);
+    const fscInner = lakePolygon(fsc.center, [fsc.radii[0] * 0.96, fsc.radii[1] * 0.94], fsc.seed + 2, 48, 0.06);
+    addFlatShape(waterGroup, shapeFromPlan(fscInner), 0.098, m.mud, 1 / 8);
+    const fscWater = lakePolygon(fsc.center, fsc.radii, fsc.seed, 48, 0.06);
+    polys.fangshengchi = fscWater;
+    addFlatShape(waterGroup, shapeFromPlan(fscWater), 0.126, m.water, 1 / 8);
+    addLotusInstances(waterGroup, m, fsc);
+  }
 
   return { polys, islands };
 }

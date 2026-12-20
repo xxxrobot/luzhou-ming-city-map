@@ -658,7 +658,7 @@ export function buildSites({ sitesGroup, housesGroup, lakeInfo, materials: m }) 
   buildMingjiao(sitesGroup, m, treeRequests);
   buildBaogongci(sitesGroup, m, treeRequests, lakeInfo);
   buildXiaoyaojin(sitesGroup, m, treeRequests, lakeInfo);
-  // 清嘉庆八年新增/重修的清代建筑：贡院（庐州府试院）、天后宫。
+  // 清代建筑：首版贡院（庐州府试院）、天后宫；第二轮 qing-census.js 的34处城内祠庙、道宫、庵堂与营署。
   Object.assign(roots, buildRecentSites(sitesGroup, m, treeRequests));
   const hamlets = buildHamlets();
   return { treeRequests, roots, hamlets };

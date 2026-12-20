@@ -1,4 +1,5 @@
 import { launchBrowser } from './browser.mjs';
+import { QING_CENSUS_SITES } from '../qing/src/qing-census.js';
 
 const baseUrl = process.env.QING_MAP_URL || 'http://127.0.0.1:4173/qing/';
 const browser = await launchBrowser();
@@ -60,9 +61,11 @@ check('overview explicitly says Qing Jiaqing and not Ming', initial.infoText.inc
 check('overview mentions new Qing topics', initial.infoText.includes('贡院') && initial.infoText.includes('天后宫') && initial.infoText.includes('窦家池'), '');
 check('Qing tour has eight stops', initial.tourCount === 8, initial.tourCount);
 check('layers complete', initial.layers === 7, initial.layers);
-check('Qing hotspot count', initial.count === 34, initial.count);
+check('Qing hotspot count', initial.count === 68, initial.count);
 check('Qing new landmarks registered', ['gongyuan', 'tianhougong'].every((id) => initial.ids.includes(id)), initial.ids.join(','));
-check('Ming-only sites not carried into Qing set', ['lvzhouwei', 'chayuan', 'fangshengchi', 'jingxianshuyuan', 'tianwangsi'].every((id) => !initial.ids.includes(id)), '');
+check('Qing recognized census buildings registered', QING_CENSUS_SITES.length === 34 && QING_CENSUS_SITES.every((site) => initial.ids.includes(site.id)), `${QING_CENSUS_SITES.length} recognized sites`);
+check('Qing hotspot ids unique', new Set(initial.ids).size === initial.ids.length, initial.ids.length);
+check('Ming-specific sites not carried into Qing set', ['lvzhouwei', 'chayuan', 'fangshengchi', 'jingxianshuyuan'].every((id) => !initial.ids.includes(id)), '');
 check('Qing renamed names present', initial.renamed.xiaoyaojin === '窦家池' && initial.renamed.zhenhuailou === '镇淮楼' && initial.renamed.sipailou === '四牌楼', JSON.stringify(initial.renamed));
 check('left panel fits', initial.leftOverflow <= 1, initial.leftOverflow);
 check('overview card fits', initial.infoOverflow <= 1, initial.infoOverflow);
@@ -77,6 +80,12 @@ for (const [id, title, must] of [
   ['xianxue', '合肥县学', ['清代', '贡院', '咸丰四年']],
   ['baogongci', '包公祠', ['清嘉庆', '护城河', '香花墩']],
   ['xiaoyaojin', '窦家池', ['嘉庆八年', '逍遥津']],
+  ['baiheguan', '白鹤观', ['教弩台西', '老君像', '白鹤观巷']],
+  ['wanshousi', '万寿寺', ['时雍门', '岁丰桥南']],
+  ['wenchanggong', '文昌宫', ['文昌帝君', '文昌宫巷']],
+  ['sanfangmiao', '三坊庙', ['五显庙', '三坊庙巷']],
+  ['luzhouying', '庐州营', ['绿营', '贡院', '隔街相望']],
+  ['huoshenmiao', '火神庙', ['火德真君', '祈禳', '示意']],
 ]) {
   await page.evaluate((hotspotId) => window.__LUZHOU__.focusHotspot(hotspotId), id);
   await settle(page);
@@ -115,7 +124,7 @@ const drawer = await page.evaluate(() => ({
   top: document.querySelector('.drawer-content').scrollTop,
 }));
 check('Qing sources drawer opens', drawer.open);
-check('Qing sources listed', drawer.sources === 28, drawer.sources);
+check('Qing sources listed', drawer.sources === 29, drawer.sources);
 check('Qing reference figures shown', drawer.referenceFigures === 2, drawer.referenceFigures);
 check('Qing timeline shown and current is 1803', drawer.timeline === 9 && drawer.current.includes('1803'), `${drawer.timeline}/${drawer.current.slice(0, 40)}`);
 check('drawer explains Qing scope and exclusions', drawer.text.includes('不是把明嘉靖版换一个年号') && drawer.text.includes('庐州府试院（贡院）') && drawer.text.includes('天后宫（福建会馆）') && drawer.text.includes('与明嘉靖版的不同取舍'), '');
