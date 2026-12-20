@@ -1,6 +1,6 @@
 import { launchBrowser } from './browser.mjs';
 import { QING_CENSUS_SITES } from '../qing/src/qing-census.js';
-import { LAKES, WATERWAYS, HOTSPOTS } from '../qing/src/layout.js';
+import { LAKES, WATERWAYS, HOTSPOTS, SITE_AREAS } from '../qing/src/layout.js';
 
 const baseUrl = process.env.QING_MAP_URL || 'http://127.0.0.1:4173/qing/';
 const browser = await launchBrowser();
@@ -67,11 +67,17 @@ check('Qing hotspot count', initial.count === 69, initial.count);
 check('Qing new landmarks registered', ['gongyuan', 'tianhougong'].every((id) => initial.ids.includes(id)), initial.ids.join(','));
 check('Qing recognized census buildings registered', QING_CENSUS_SITES.length === 34 && QING_CENSUS_SITES.every((site) => initial.ids.includes(site.id)), `${QING_CENSUS_SITES.length} recognized sites`);
 check('Qing hotspot ids unique', new Set(initial.ids).size === initial.ids.length, initial.ids.length);
-// Jindouwei belongs south of the Jindou canal; the temple release pond is a separate, non-overlapping water body.
+// Jindouwei belongs south of the Jindou canal AND north of the prefectural office; it is not Gongdatang.
+// The temple release pond is a separate, non-overlapping water body.
 const jw = LAKES.jindouwei;
 const fp = LAKES.fangshengchi;
-const westCanal = WATERWAYS.jindou.filter(([x]) => x <= -45);
-check('Jindouwei moved south of Jindou canal', jw.center[1] > Math.max(...westCanal.map(([, z]) => z)) && jw.center[1] === 51, `${jw.center.join(',')}`);
+const fushuArea = SITE_AREAS.find((area) => area.id === 'fushu');
+const canalByLake = WATERWAYS.jindou.filter(([x]) => x >= -90 && x <= -45);
+const jwNorthBank = jw.center[1] - jw.radii[1] * 1.07;
+const jwSouthBank = jw.center[1] + jw.radii[1] * 1.07;
+check('Jindouwei moved south of Jindou canal', jw.center[1] > Math.max(...canalByLake.map(([, z]) => z)) && jwNorthBank > Math.max(...canalByLake.map(([, z]) => z)), `${jw.center.join(',')}, north bank ${jwNorthBank.toFixed(2)}`);
+check('Jindouwei lies north of Luzhou prefectural office', jw.center[0] > fushuArea.x1 && jw.center[0] < fushuArea.x2 && jwSouthBank < fushuArea.z1, `lake south bank ${jwSouthBank.toFixed(2)} < office north ${fushuArea.z1}`);
+check('Jindouwei is not in the southwest Gongdatang location', jw.center[1] < -30 && jw.center[1] > -55, `${jw.center.join(',')}`);
 check('Jindouwei hotspot follows relocated lake', HOTSPOTS.find((h) => h.id === 'jindouwei').alias.includes('金斗河南') && initial.jindouwei.position[0] === jw.center[0] && initial.jindouwei.position[2] === jw.center[1], `${initial.jindouwei.position.join(',')}/${initial.jindouwei.alias}`);
 const lakeGap = (() => {
   const a = jw, b = fp, ar = a.radii.map((r) => r * 1.07), br = b.radii.map((r) => r * 1.07);
