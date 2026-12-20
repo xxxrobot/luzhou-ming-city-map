@@ -1,6 +1,6 @@
 # 庐州城图 · 明嘉靖三十五年（1556）
 
-[GitHub 仓库](https://github.com/xxxrobot/luzhou-ming-city-map) · [MIT 许可](LICENSE) · [第三方材料说明](NOTICE.md)
+[在线地图](https://xxxrobot.github.io/luzhou-ming-city-map/) · [GitHub 仓库](https://github.com/xxxrobot/luzhou-ming-city-map) · [MIT 许可](LICENSE) · [第三方材料说明](NOTICE.md)
 
 一个可离线运行的 **明代庐州城（今合肥老城）交互式三维历史地图**。地图以明嘉靖三十五年、公元 1556 年为断面，用程序化三维场景重新搭建城垣、七门、水关、金斗河、九曲水、南淝河环水、府学、镇淮楼、寺观、桥梁与坊巷，配以可检索的地名卡片、八站循迹导览和一份写清不确定性的史料说明。
 
