@@ -1,0 +1,12 @@
+node_modules/
+.npm-cache/
+.mapwork/
+.osm-*.json
+.DS_Store
+Thumbs.db
+.chrome-test*/
+.edge-test/
+.runtime-browser/
+.fetch-browser/
+tests/*.json
+*.log

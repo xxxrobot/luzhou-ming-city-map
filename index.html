@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#243d3d">
+  <meta name="description" content="明代庐州城（今合肥老城）交互式三维历史地图，断代为嘉靖三十五年（1556）。">
+  <title>庐州城图 · 明嘉靖三十五年</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body class="is-loading">
+  <canvas id="scene" aria-label="明代庐州城三维地图"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="grain" aria-hidden="true"></div>
+
+  <div id="loading" role="status" aria-live="polite">
+    <div class="loading-inner">
+      <div class="loading-seal">明</div>
+      <div class="loading-title">庐州城图</div>
+      <div class="loading-sub">嘉靖三十五年 · 公元一五五六年</div>
+      <div class="loading-rule"></div>
+      <div class="loading-note">铺陈城垣、水脉与坊巷</div>
+      <div class="loading-bar"><span></span></div>
+    </div>
+  </div>
+
+  <div id="app">
+    <div class="mobile-bar">
+      <button class="round-button" id="mobile-menu" aria-label="打开导览与图层" aria-controls="left-panel" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <span class="mobile-wordmark">庐州城图</span>
+    </div>
+
+    <aside id="left-panel" class="panel left-panel" aria-label="城图导览与图层">
+      <div class="brand">
+        <div class="seal" aria-hidden="true">明</div>
+        <div class="brand-copy">
+          <div class="eyebrow">江淮之间 · 庐州府</div>
+          <h1>庐州城图</h1>
+          <div class="brand-sub">MING LUZHOU · 1556</div>
+        </div>
+        <button class="icon-close left-close" id="left-close" aria-label="关闭导览面板">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="period-line"><span class="period-dot"></span>明嘉靖三十五年 · 公元1556年<span class="period-badge">示意复原</span></div>
+
+      <p class="intro">
+        二水穿城的江淮都会：金斗河、九曲水穿行街巷，南淝河绕城北、东；七门沿城而立，城东北有逍遥津，城西有金斗圩，南薰门外包河环抱香花墩。
+      </p>
+
+      <div class="stats" aria-label="城图概要">
+        <div class="stat"><b>7</b><span>城门</span></div>
+        <div class="stat"><b>2</b><span>水关</span></div>
+        <div class="stat"><b>1</b><span>金斗河</span></div>
+        <div class="stat"><b>1556</b><span>断代</span></div>
+      </div>
+
+      <section class="panel-section" aria-labelledby="tour-heading">
+        <div class="section-title" id="tour-heading"><span>循迹</span><small>GUIDED STOPS</small></div>
+        <div id="tour-list" class="tour-list"></div>
+      </section>
+
+      <section class="panel-section" aria-labelledby="layer-heading">
+        <div class="section-title" id="layer-heading"><span>图层</span><small>LAYERS</small></div>
+        <div id="layer-list" class="layer-list"></div>
+      </section>
+
+    </aside>
+
+    <div class="top-toolbar" role="toolbar" aria-label="地图操作">
+      <button class="tool-button" id="btn-overview" type="button" title="回到全城总览">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M15.7 8.3l-2.1 5.3-5.3 2.1 2.1-5.3 5.3-2.1z"/></svg>
+        <span>总览</span>
+      </button>
+      <button class="tool-button" id="btn-autotour" type="button" title="每十二秒自动前往下一站" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
+        <span>自动导览</span>
+      </button>
+      <button class="tool-button" id="btn-notes" type="button" title="史料与复原说明">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5c2.7-.7 5.2-.3 7 1.3 1.8-1.6 4.3-2 7-1.3v12c-2.7-.6-5.2-.2-7 1.4-1.8-1.6-4.3-2-7-1.4v-12z"/><path d="M12 6.8v12.1"/></svg>
+        <span>说明</span>
+      </button>
+      <button class="tool-button" id="btn-fullscreen" type="button" title="切换全屏">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+        <span>全屏</span>
+      </button>
+    </div>
+
+    <aside id="info-panel" class="panel info-panel" aria-label="地名与史料" aria-live="polite">
+      <button class="icon-close info-close" id="info-close" aria-label="关闭信息面板">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div id="info-content" class="info-content"></div>
+    </aside>
+
+    <div id="labels" aria-label="地图地名"></div>
+
+    <div class="map-chrome">
+      <button class="compass" id="compass" type="button" title="点击回正北" aria-label="点击回正北">
+        <span class="compass-rose" id="compass-rose">
+          <span class="compass-n">北</span>
+          <span class="compass-needle"></span>
+        </span>
+      </button>
+      <div class="scale">
+        <span class="scale-label" id="scale-label">约 500 米</span>
+        <span class="scale-line" id="scale-line"></span>
+        <span class="scale-note">平面比例</span>
+      </div>
+    </div>
+
+    <div class="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 点击地名</div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <div id="drawer-backdrop"></div>
+  <aside id="drawer" class="drawer" aria-hidden="true" aria-label="史料与复原说明">
+    <header class="drawer-header">
+      <div>
+        <div class="eyebrow dark">SOURCES &amp; METHOD</div>
+        <h2>史料与复原说明</h2>
+      </div>
+      <button class="icon-close drawer-close" id="drawer-close" aria-label="关闭史料说明">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div class="drawer-content" id="drawer-content"></div>
+  </aside>
+
+  <noscript>
+    <div class="noscript">此图需要启用 JavaScript 与 WebGL 才能显示。</div>
+  </noscript>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

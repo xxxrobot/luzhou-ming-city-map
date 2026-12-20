@@ -1,0 +1,27 @@
+{
+  "name": "luzhou-ming-city-map",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "明代庐州城（今合肥老城）交互式 Three.js 历史地图，断代嘉靖三十五年（1556）。",
+  "scripts": {
+    "start": "node server.mjs",
+    "smoke": "node tests/smoke.mjs",
+    "previews": "node tests/capture-previews.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "puppeteer-core": "24.38.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xxxrobot/luzhou-ming-city-map.git"
+  },
+  "homepage": "https://github.com/xxxrobot/luzhou-ming-city-map#readme",
+  "bugs": {
+    "url": "https://github.com/xxxrobot/luzhou-ming-city-map/issues"
+  }
+}
