@@ -1,8 +1,10 @@
 # 庐州城图 · 明嘉靖三十五年（1556）
 
-[在线地图](https://xxxrobot.github.io/luzhou-ming-city-map/) · [GitHub 仓库](https://github.com/xxxrobot/luzhou-ming-city-map) · [MIT 许可](LICENSE) · [第三方材料说明](NOTICE.md)
+[明嘉靖版在线地图](https://xxxrobot.github.io/luzhou-ming-city-map/) · [清嘉庆版在线地图](https://xxxrobot.github.io/luzhou-ming-city-map/qing/) · [GitHub 仓库](https://github.com/xxxrobot/luzhou-ming-city-map) · [MIT 许可](LICENSE) · [第三方材料说明](NOTICE.md)
 
 一个可离线运行的 **明代庐州城（今合肥老城）交互式三维历史地图**。地图以明嘉靖三十五年、公元 1556 年为断面，用程序化三维场景重新搭建城垣、七门、水关、金斗河、九曲水、南淝河环水、府学、镇淮楼、寺观、桥梁与坊巷，配以可检索的地名卡片、八站循迹导览和一份写清不确定性的史料说明。
+
+> **清代版本已生成（2026-12-20）**：另以清嘉庆八年（1803）《合肥县傅郭城图》为主底图，在同一套程序化三维管线中生成 **清嘉庆八年版《庐州府城》**，入口见 [qing/README.md](qing/README.md)，本地地址为 `/qing/`，GitHub Pages 为 [在线清版](https://xxxrobot.github.io/luzhou-ming-city-map/qing/)。清版不是简单改年号：新增清图原题“贡院”（庐州府试院）和文献所记县桥东的“天后宫”，按清人称谓标出窦家池、鼓楼、奎楼，并撤下未获清嘉庆图核实的明代卫署、察院、景贤书院及万历图新增小祠庙。两版共用底层建筑生成器，数据层各自独立。
 
 > **2026 年 12 月修订**：已保存清嘉庆八年（1803）《合肥县傅郭城图》原始扫描，并据该图校正城郭、七门相对方位与城内水陆骨架。断代仍为 1556 年；晚出 247 年的清图只作稳定骨架的校正依据，不作嘉靖原貌的直接证据。
 >
@@ -271,6 +273,7 @@ luzhou-ming-city-map/
 │  ├─ geometry.js              样条带、弧顶屋面、城圈偏移等几何工具
 │  ├─ merge.js                 按材质合并静态网格（降低 draw call）
 │  └─ style.css                宣纸/朱印/青绿风格的界面与响应式布局
+├─ qing/                       清嘉庆八年（1803）版：独立数据、文案、截图与说明（共用的 Three.js 管线）
 ├─ vendor/three/               Three.js r187 与 OrbitControls（MIT）
 ├─ reference/                  清嘉庆城图、明万历府志书影、康熙与光绪城图时序截图及来源说明
 ├─ screenshots/                预览图（由脚本生成）

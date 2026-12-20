@@ -1,0 +1,1286 @@
+import * as THREE from 'three';
+import { OrbitControls } from '../../vendor/three/OrbitControls.js';
+import { buildCity } from './city.js';
+import {
+  HOTSPOTS, TOUR, SOURCES, LAYERS, TIMELINE, WORLD,
+} from './layout.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const pad2 = (value) => String(value).padStart(2, '0');
+const esc = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[character]));
+
+const CATEGORY = {
+  gate: '城门', tower: '楼阁', office: '官署', school: '学宫', temple: '寺观',
+  shrine: '祠庙', bridge: '桥梁', river: '河渠', watergate: '水关', market: '市肆',
+  military: '武备', ferry: '津渡', granary: '仓廪', bureau: '公廨', altar: '坛祠',
+  pavilion: '亭',
+};
+const CATEGORY_EN = {
+  gate: 'CITY GATE', tower: 'TOWER', office: 'OFFICE', school: 'ACADEMY', temple: 'TEMPLE',
+  shrine: 'SHRINE', bridge: 'BRIDGE', river: 'WATERWAY', watergate: 'WATER GATE', market: 'MARKET',
+  military: 'DRILL GROUND', ferry: 'FORD', granary: 'GRANARY', bureau: 'OFFICE', altar: 'ALTAR',
+  pavilion: 'PAVILION',
+};
+
+const sourcesById = new Map(SOURCES.map((source) => [source.id, source]));
+const hotspotsById = new Map(HOTSPOTS.map((hotspot) => [hotspot.id, hotspot]));
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isMobile = () => window.matchMedia('(max-width: 980px)').matches;
+
+const dom = {
+  canvas: $('#scene'),
+  loading: $('#loading'),
+  app: $('#app'),
+  leftPanel: $('#left-panel'),
+  infoPanel: $('#info-panel'),
+  infoContent: $('#info-content'),
+  labels: $('#labels'),
+  tourList: $('#tour-list'),
+  layerList: $('#layer-list'),
+  drawer: $('#drawer'),
+  drawerBackdrop: $('#drawer-backdrop'),
+  drawerContent: $('#drawer-content'),
+  drawerClose: $('#drawer-close'),
+  mobileMenu: $('#mobile-menu'),
+  leftClose: $('#left-close'),
+  infoClose: $('#info-close'),
+  btnOverview: $('#btn-overview'),
+  btnAutoTour: $('#btn-autotour'),
+  btnNotes: $('#btn-notes'),
+  btnFullscreen: $('#btn-fullscreen'),
+  topToolbar: $('.top-toolbar'),
+  mobileBar: $('.mobile-bar'),
+  compass: $('#compass'),
+  compassRose: $('#compass-rose'),
+  scaleLabel: $('#scale-label'),
+  scaleLine: $('#scale-line'),
+  toast: $('#toast'),
+};
+
+let renderer;
+let scene;
+let camera;
+let controls;
+let city;
+let selectedId = null;
+let activeTourIndex = -1;
+let autoTourActive = false;
+let autoInterval = null;
+let camTween = null;
+let selectionRing = null;
+let waterBumpMap = null;
+let showLabels = true;
+let labelEntries = [];
+let labelSizes = new Map();
+let bannerNodes = [];
+let toastTimer = null;
+let pointerDown = null;
+let lastFrame = performance.now();
+let elapsed = 0;
+let frameNumber = 0;
+let drawerReturnFocus = null;
+let sceneReady = false;
+
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+const tempForward = new THREE.Vector3();
+const tempRight = new THREE.Vector3();
+const tempP0 = new THREE.Vector3();
+const tempP1 = new THREE.Vector3();
+const tempVec = new THREE.Vector3();
+const clockStart = performance.now();
+
+/* -------------------------------------------------------------------------- */
+/* Sky, lights, renderer                                                       */
+/* -------------------------------------------------------------------------- */
+
+function createSkyTexture() {
+  const width = 2048;
+  const height = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, '#193a43');
+  gradient.addColorStop(0.22, '#365b60');
+  gradient.addColorStop(0.38, '#6e8987');
+  gradient.addColorStop(0.47, '#aeb5a2');
+  gradient.addColorStop(0.51, '#d9d1b8');
+  gradient.addColorStop(0.56, '#e2d5b6');
+  gradient.addColorStop(0.66, '#c6c1a6');
+  gradient.addColorStop(0.82, '#a9b09b');
+  gradient.addColorStop(1, '#8e9c89');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+
+  // soft, wide bands of haze along the horizon
+  const haze = ctx.createLinearGradient(0, height * 0.43, 0, height * 0.58);
+  haze.addColorStop(0, 'rgba(244, 228, 191, 0)');
+  haze.addColorStop(0.45, 'rgba(246, 227, 188, 0.25)');
+  haze.addColorStop(1, 'rgba(237, 222, 191, 0)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, height * 0.4, width, height * 0.22);
+
+  // quiet, painterly cloud masses
+  const cloudSeeds = [
+    [0.11, 0.37, 0.18, 0.036], [0.33, 0.31, 0.22, 0.034], [0.62, 0.38, 0.18, 0.026],
+    [0.81, 0.33, 0.24, 0.036], [0.49, 0.43, 0.26, 0.023], [0.92, 0.41, 0.15, 0.025],
+    [0.24, 0.44, 0.24, 0.02], [0.73, 0.46, 0.23, 0.021],
+  ];
+  for (const [cx, cy, rx, ry] of cloudSeeds) {
+    const x = cx * width;
+    const y = cy * height;
+    const rr = rx * width;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+    g.addColorStop(0, 'rgba(246, 237, 213, 0.19)');
+    g.addColorStop(0.55, 'rgba(239, 230, 207, 0.08)');
+    g.addColorStop(1, 'rgba(239, 230, 207, 0)');
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, ry / rx);
+    ctx.translate(-x, -y);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, rr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // a barely-there warm glow above the horizon
+  const glow = ctx.createRadialGradient(width * 0.31, height * 0.45, 0, width * 0.31, height * 0.45, height * 0.33);
+  glow.addColorStop(0, 'rgba(255, 234, 189, 0.3)');
+  glow.addColorStop(0.35, 'rgba(255, 225, 173, 0.1)');
+  glow.addColorStop(1, 'rgba(255, 225, 173, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function setupRenderer() {
+  renderer = new THREE.WebGLRenderer({
+    canvas: dom.canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.setClearColor(0x708681, 1);
+}
+
+function setupScene() {
+  scene = new THREE.Scene();
+  const sky = createSkyTexture();
+  scene.background = sky;
+  scene.backgroundIntensity = 0.9;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envTarget = pmrem.fromEquirectangular(sky);
+  scene.environment = envTarget.texture;
+  scene.environmentIntensity = 0.72;
+  pmrem.dispose();
+
+  scene.fog = new THREE.FogExp2(0xc5c3ab, 0.00048);
+
+  camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 1, 4000);
+  camera.position.fromArray(WORLD.opening.position);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.fromArray(WORLD.opening.target);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.rotateSpeed = 0.58;
+  controls.zoomSpeed = 0.82;
+  controls.panSpeed = 0.78;
+  controls.minDistance = WORLD.camera.minDistance;
+  controls.maxDistance = WORLD.camera.maxDistance;
+  controls.minPolarAngle = 0.28;
+  controls.maxPolarAngle = Math.PI * 0.485;
+  controls.screenSpacePanning = false;
+  controls.zoomToCursor = true;
+  controls.update();
+
+  const hemi = new THREE.HemisphereLight(0xe5f0e9, 0x77694f, 1.06);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xffe9c7, 3.0);
+  sun.position.set(-255, 355, 275);
+  sun.target.position.set(0, 0, 0);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -265;
+  sun.shadow.camera.right = 265;
+  sun.shadow.camera.top = 235;
+  sun.shadow.camera.bottom = -235;
+  sun.shadow.camera.near = 40;
+  sun.shadow.camera.far = 1050;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.62;
+  sun.shadow.radius = 3.5;
+  scene.add(sun);
+  scene.add(sun.target);
+
+  const fill = new THREE.DirectionalLight(0xc2dde2, 0.46);
+  fill.position.set(220, 170, -220);
+  scene.add(fill);
+
+  const ambient = new THREE.AmbientLight(0xf6ead4, 0.18);
+  scene.add(ambient);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cards, tour, labels                                                         */
+/* -------------------------------------------------------------------------- */
+
+function factRows(facts) {
+  if (!facts || !facts.length) return '';
+  return `<dl class="facts">${facts.map((fact) => `<div><dt>${esc(fact.k)}</dt><dd>${esc(fact.v)}</dd></div>`).join('')}</dl>`;
+}
+
+function sourceChips(ids) {
+  const chips = (ids || [])
+    .map((id) => sourcesById.get(id))
+    .filter(Boolean)
+    .map((source) => `<button type="button" class="source-chip" data-source="${esc(source.id)}">${esc(source.short)}</button>`)
+    .join('');
+  return chips ? `<div class="info-sources"><span>史料</span>${chips}</div>` : '';
+}
+
+function tourControlsFor(hotspotId) {
+  const index = TOUR.findIndex((stop) => stop.id === hotspotId);
+  if (index < 0) return '';
+  return `
+    <div class="tour-controls">
+      <button type="button" class="tour-nav" data-tour-delta="-1">← 上一处</button>
+      <span class="tour-step">${pad2(index + 1)} / ${pad2(TOUR.length)}</span>
+      <button type="button" class="tour-nav" data-tour-delta="1">下一处 →</button>
+    </div>`;
+}
+
+function renderHotspotInfo(hotspot) {
+  const paragraphs = (hotspot.body || '').split(/\n{2,}/).filter(Boolean)
+    .map((paragraph) => `<p>${esc(paragraph)}</p>`).join('');
+  const quote = hotspot.quote
+    ? `<blockquote class="info-quote">${esc(hotspot.quote.text)}<cite>—— ${esc(hotspot.quote.cite)}</cite></blockquote>`
+    : '';
+  return `
+    <div class="info-kicker">${CATEGORY[hotspot.kind] || '古迹'} <small>${CATEGORY_EN[hotspot.kind] || 'SITE'}</small></div>
+    <h2 class="info-title">${esc(hotspot.name)}</h2>
+    <div class="info-alias">${esc(hotspot.alias || '')}</div>
+    ${hotspot.lede ? `<p class="info-lede">${esc(hotspot.lede)}</p>` : ''}
+    <div class="info-body">${paragraphs}</div>
+    ${quote}
+    ${factRows(hotspot.facts)}
+    <div class="position-note"><b>定位精度 · ${esc(hotspot.confidence || '示意定位')}</b>${esc(hotspot.posNote || '')}</div>
+    ${sourceChips(hotspot.sourceIds)}
+    ${tourControlsFor(hotspot.id)}
+  `;
+}
+
+function renderOverviewInfo() {
+  return `
+    <div class="info-kicker">城图总览 <small>OVERVIEW</small></div>
+    <h2 class="info-title">庐州府城</h2>
+    <div class="info-alias">清嘉庆八年 · 公元1803年</div>
+    <p class="info-lede">金斗河穿城，七门抱濠。城内府县两学、贡院与寺观相望，城外南淝河绕北东。</p>
+    <div class="info-body">
+      <p>本图以清嘉庆八年（1803）《合肥县傅郭城图》为断代与主要底图。七门、两水关、金斗河、九曲水、窦家池、金斗圩与主要街巷，取自清中期城图布局；不再把嘉靖三十五年（1556）当作讲述时态。</p>
+      <p>与明代版相比，本版补入清图原题“贡院”与清文献所载县桥东的“天后宫”，并注明鼓楼、奎楼、窦家池的清人名称。明代的庐州卫、察院和万历图新增小祠庙，未据清嘉庆图核实的不照搬；详见“说明”。</p>
+    </div>
+    ${factRows([
+      { k: '断代', v: '清嘉庆八年 · 公元1803年' },
+      { k: '主要底图', v: '《合肥县傅郭城图》（嘉庆《合肥县志》卷首）' },
+      { k: '城垣', v: '七门、二水关，承明代城郭形制而有修葺' },
+      { k: '水系', v: '金斗河、九曲水穿城；南淝河为北、东护城河干流' },
+    ])}
+    <div class="position-note"><b>读图提示</b>左侧「循迹」可依次游历八处；点击图上地名与建筑可读其沿革与清志出处。清代新增的贡院、天后宫为类型化示意，城郭骨架并非实测，建筑体量为辨识而放大。</div>
+    ${sourceChips(['jiaqing-map', 'jiaqing-streets', 'hfwb-gongyuan', 'xuxiu-luzhou-cimiao'])}
+    <button type="button" class="card-cta" data-tour-start="0">开始循迹 · 金斗河 <span aria-hidden="true">→</span></button>
+    <p style="margin-top:10px;font-size:12px;opacity:.72"><a href="../">← 对照明嘉靖三十五年（1556）版</a></p>
+  `;
+}
+
+function buildTourList() {
+  const fragment = document.createDocumentFragment();
+  TOUR.forEach((stop, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tour-item';
+    button.dataset.index = String(index);
+    button.innerHTML = `<span class="tour-num">${pad2(index + 1)}</span><span class="tour-copy"><span class="tour-title">${esc(stop.title)}</span><span class="tour-sub">${esc(stop.subtitle)}</span></span>`;
+    button.addEventListener('click', () => {
+      stopAutoTour(false);
+      goTour(index);
+    });
+    fragment.appendChild(button);
+  });
+  dom.tourList.appendChild(fragment);
+}
+
+function buildLayerList() {
+  const items = [
+    ...LAYERS,
+    { id: 'labels', label: '地名', hint: '显示或隐藏地名标注', color: '#a63f2f' },
+  ];
+  for (const layer of items) {
+    const label = document.createElement('label');
+    label.className = 'layer-item';
+    label.title = layer.hint || '';
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = true;
+    input.id = `layer-${layer.id}`;
+    input.dataset.layer = layer.id;
+    input.setAttribute('aria-label', `显示或隐藏${layer.label}`);
+
+    const switcher = document.createElement('span');
+    switcher.className = 'layer-switch';
+
+    const dot = document.createElement('span');
+    dot.className = 'layer-dot';
+    dot.style.setProperty('--dot', layer.color);
+
+    const name = document.createElement('span');
+    name.className = 'layer-label';
+    name.textContent = layer.label;
+
+    label.append(input, switcher, dot, name);
+    input.addEventListener('change', () => {
+      setLayerVisible(layer.id, input.checked);
+    });
+    dom.layerList.appendChild(label);
+  }
+}
+
+function setLayerVisible(id, visible) {
+  if (id === 'labels') {
+    showLabels = visible;
+    return;
+  }
+  if (!city || !city.groups) return;
+  const group = city.groups[id];
+  if (!group) return;
+  group.visible = visible;
+  if (renderer) renderer.shadowMap.needsUpdate = true;
+}
+
+function createLabels() {
+  const fragment = document.createDocumentFragment();
+  for (const hotspot of HOTSPOTS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `map-label kind-${hotspot.kind} layer-${hotspot.layer} is-hidden`;
+    button.dataset.id = hotspot.id;
+    button.tabIndex = -1;
+    button.setAttribute('aria-hidden', 'true');
+    button.setAttribute('aria-label', `${hotspot.name}，${hotspot.alias || ''}`);
+    button.title = hotspot.alias ? `${hotspot.name} · ${hotspot.alias}` : hotspot.name;
+
+    const body = document.createElement('span');
+    body.className = 'label-body';
+    body.textContent = hotspot.name;
+    const stem = document.createElement('span');
+    stem.className = 'label-stem';
+    button.append(body, stem);
+
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      stopAutoTour(false);
+      selectHotspot(hotspot.id);
+    });
+    fragment.appendChild(button);
+    labelEntries.push({ hotspot, el: button });
+  }
+  dom.labels.appendChild(fragment);
+  measureLabels();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(measureLabels).catch(() => {});
+  }
+}
+
+function measureLabels() {
+  for (const entry of labelEntries) {
+    labelSizes.set(entry.hotspot.id, {
+      width: entry.el.offsetWidth || 80,
+      height: entry.el.offsetHeight || 34,
+    });
+  }
+}
+
+function setLabelVisibility(element, visible) {
+  element.classList.toggle('is-hidden', !visible);
+  element.tabIndex = visible ? 0 : -1;
+  if (visible) element.removeAttribute('aria-hidden');
+  else element.setAttribute('aria-hidden', 'true');
+}
+
+function getLabelObstacles() {
+  const obstacles = [];
+  const add = (element) => {
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      obstacles.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+    }
+  };
+  if (!isMobile() || dom.leftPanel.classList.contains('is-open')) add(dom.leftPanel);
+  if (dom.infoPanel.classList.contains('is-open')) add(dom.infoPanel);
+  add(dom.topToolbar);
+  if (isMobile()) add(dom.mobileBar);
+  return obstacles;
+}
+
+function updateLabels() {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const compact = width < 700;
+  const cameraDistance = camera.position.distanceTo(controls.target);
+  const obstacles = getLabelObstacles();
+  const candidates = [];
+
+  for (const entry of labelEntries) {
+    const { hotspot, el } = entry;
+    let allow = showLabels;
+    if (allow) {
+      const group = city.groups[hotspot.layer];
+      if (!group || !group.visible) allow = false;
+    }
+    if (allow) {
+      const selected = hotspot.id === selectedId;
+      if (!selected) {
+        if (hotspot.priority === 2) {
+          const limit = hotspot.kind === 'gate' || hotspot.kind === 'watergate'
+            ? 900
+            : (compact ? 420 : 470);
+          if (cameraDistance > limit) allow = false;
+        }
+        if (hotspot.priority === 3 && cameraDistance > (compact ? 230 : 330)) allow = false;
+      }
+    }
+
+    if (allow) {
+      tempVec.set(hotspot.position[0], hotspot.position[1], hotspot.position[2]).project(camera);
+      if (tempVec.z > 1 || tempVec.z < -1) {
+        allow = false;
+      } else {
+        const x = (tempVec.x * 0.5 + 0.5) * width;
+        const y = (-tempVec.y * 0.5 + 0.5) * height;
+        const labelSize = labelSizes.get(hotspot.id) || { width: 84, height: 34 };
+        const outsideScreen = x - labelSize.width / 2 < 3
+          || x + labelSize.width / 2 > width - 3
+          || y - labelSize.height < 3
+          || y > height - 3;
+        if (outsideScreen) {
+          allow = false;
+        } else if (obstacles.some((rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom)) {
+          allow = false;
+        } else {
+          candidates.push({ entry, x, y });
+        }
+      }
+    }
+    if (!allow) setLabelVisibility(el, false);
+  }
+
+  candidates.sort((a, b) => {
+    const aSelected = a.entry.hotspot.id === selectedId ? 0 : 1;
+    const bSelected = b.entry.hotspot.id === selectedId ? 0 : 1;
+    if (aSelected !== bSelected) return aSelected - bSelected;
+    return a.entry.hotspot.priority - b.entry.hotspot.priority;
+  });
+
+  const placed = [];
+  for (const candidate of candidates) {
+    const { entry, x, y } = candidate;
+    const size = labelSizes.get(entry.hotspot.id) || { width: 84, height: 34 };
+    const rect = {
+      left: x - size.width / 2 - 2,
+      right: x + size.width / 2 + 2,
+      top: y - size.height - 2,
+      bottom: y + 2,
+    };
+    const selected = entry.hotspot.id === selectedId;
+    let blocked = false;
+    for (const other of placed) {
+      if (rect.left < other.right && rect.right > other.left && rect.top < other.bottom && rect.bottom > other.top) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked && !selected) {
+      setLabelVisibility(entry.el, false);
+      continue;
+    }
+    placed.push(rect);
+    setLabelVisibility(entry.el, true);
+    entry.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+  }
+}
+
+function updateLabelSelection() {
+  for (const entry of labelEntries) {
+    entry.el.classList.toggle('is-selected', entry.hotspot.id === selectedId);
+  }
+}
+
+function updateTourActive() {
+  const buttons = dom.tourList.querySelectorAll('.tour-item');
+  buttons.forEach((button) => {
+    button.classList.toggle('is-active', Number(button.dataset.index) === activeTourIndex);
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Camera, selection and info panel                                            */
+/* -------------------------------------------------------------------------- */
+
+function flyTo(target, position, duration = 1500) {
+  camTween = {
+    fromPosition: camera.position.clone(),
+    toPosition: new THREE.Vector3(position[0], position[1], position[2]),
+    fromTarget: controls.target.clone(),
+    toTarget: new THREE.Vector3(target[0], target[1], target[2]),
+    start: performance.now(),
+    duration: prefersReducedMotion ? 1 : duration,
+  };
+  controls.enabled = false;
+}
+
+function cancelCameraTween() {
+  if (!camTween) return;
+  camTween = null;
+  controls.enabled = true;
+  controls.update();
+}
+
+function updateCameraTween(now) {
+  if (!camTween) return false;
+  const t = Math.min(1, (now - camTween.start) / camTween.duration);
+  const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  camera.position.lerpVectors(camTween.fromPosition, camTween.toPosition, eased);
+  controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, eased);
+  if (t >= 1) {
+    camera.position.copy(camTween.toPosition);
+    controls.target.copy(camTween.toTarget);
+    camTween = null;
+    controls.enabled = true;
+    controls.update();
+  }
+  return true;
+}
+
+function focusHotspot(hotspot, duration = 1500) {
+  const [x, y, z] = hotspot.target;
+  const [dx, dy, dz] = hotspot.view;
+  flyTo([x, y, z], [x + dx, y + dy, z + dz], duration);
+}
+
+function selectionGroundY(hotspot) {
+  if (hotspot.id === 'baogongci') return 0.33;
+  if (hotspot.id === 'xiaoyaojin') return 0.31;
+  if (hotspot.kind === 'altar') return 0.16;
+  if (hotspot.kind === 'granary' || hotspot.kind === 'pavilion') return 0.13;
+  if (hotspot.kind === 'river' || hotspot.kind === 'watergate') return 0.2;
+  if (hotspot.kind === 'bridge') return 0.19;
+  return 0.26;
+}
+
+function updateSelectionRing(hotspot) {
+  if (!selectionRing) return;
+  if (!hotspot) {
+    selectionRing.visible = false;
+    return;
+  }
+  selectionRing.visible = true;
+  selectionRing.position.set(hotspot.target[0], selectionGroundY(hotspot), hotspot.target[2]);
+  const baseScale = hotspot.ringRadius || 4.2;
+  selectionRing.userData.baseScale = baseScale;
+  selectionRing.scale.setScalar(baseScale);
+}
+
+function openInfo(html) {
+  dom.infoContent.innerHTML = html;
+  dom.infoPanel.scrollTop = 0;
+  dom.infoPanel.classList.add('is-open');
+}
+
+function closeInfo({ clearSelectionState = true, stopTour = true } = {}) {
+  if (stopTour) stopAutoTour(false);
+  dom.infoPanel.classList.remove('is-open');
+  if (clearSelectionState) {
+    selectedId = null;
+    activeTourIndex = -1;
+    updateLabelSelection();
+    updateTourActive();
+    updateSelectionRing(null);
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+}
+
+function selectHotspot(id, options = {}) {
+  const hotspot = hotspotsById.get(id);
+  if (!hotspot) return;
+  if (!options.fromAuto) stopAutoTour(false);
+  selectedId = id;
+  const index = TOUR.findIndex((stop) => stop.id === id);
+  activeTourIndex = index;
+  updateLabelSelection();
+  updateTourActive();
+  updateSelectionRing(hotspot);
+  openInfo(renderHotspotInfo(hotspot));
+  if (!options.noFocus) focusHotspot(hotspot, options.duration ?? 1550);
+  if (options.noHash !== true) {
+    history.replaceState(null, '', `#${encodeURIComponent(id)}`);
+  }
+  if (isMobile() && !options.keepMobilePanel) closeMobilePanel();
+  dom.infoPanel.classList.add('is-open');
+}
+
+function showOverview(options = {}) {
+  selectedId = null;
+  activeTourIndex = -1;
+  updateLabelSelection();
+  updateTourActive();
+  updateSelectionRing(null);
+  if (options.openInfo !== false) {
+    openInfo(renderOverviewInfo());
+  }
+  if (options.noHash !== true) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+  if (options.fly !== false) {
+    const overview = WORLD.camera.overview;
+    flyTo(overview.target, overview.position, options.duration ?? 1700);
+  }
+}
+
+function goTour(index, options = {}) {
+  const length = TOUR.length;
+  const wrapped = ((index % length) + length) % length;
+  activeTourIndex = wrapped;
+  if (!options.fromAuto) stopAutoTour(false);
+  selectHotspot(TOUR[wrapped].id, {
+    fromAuto: options.fromAuto,
+    duration: options.fromAuto ? 1650 : 1400,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Auto tour                                                                   */
+/* -------------------------------------------------------------------------- */
+
+function updateAutoButton() {
+  dom.btnAutoTour.classList.toggle('is-active', autoTourActive);
+  dom.btnAutoTour.setAttribute('aria-pressed', autoTourActive ? 'true' : 'false');
+  dom.btnAutoTour.title = autoTourActive ? '暂停自动导览' : '每十二秒自动前往下一站';
+}
+
+function stopAutoTour(notify = true) {
+  if (!autoTourActive && autoInterval === null) return;
+  autoTourActive = false;
+  if (autoInterval !== null) {
+    clearInterval(autoInterval);
+    autoInterval = null;
+  }
+  updateAutoButton();
+  if (notify) showToast('自动导览已暂停');
+}
+
+function startAutoTour() {
+  if (autoTourActive) return;
+  autoTourActive = true;
+  updateAutoButton();
+  const selectedIndex = selectedId ? TOUR.findIndex((stop) => stop.id === selectedId) : -1;
+  const infoOpen = dom.infoPanel.classList.contains('is-open');
+  if (selectedIndex < 0 || !infoOpen) {
+    goTour(selectedIndex >= 0 ? selectedIndex : 0, { fromAuto: true });
+  } else {
+    activeTourIndex = selectedIndex;
+    updateTourActive();
+  }
+  autoInterval = setInterval(() => {
+    goTour(activeTourIndex + 1, { fromAuto: true });
+  }, 12000);
+  showToast('自动导览 · 每 12 秒前往下一处');
+}
+
+/* -------------------------------------------------------------------------- */
+/* Toast, drawer, mobile panel                                                 */
+/* -------------------------------------------------------------------------- */
+
+function showToast(message, duration = 2600) {
+  if (!dom.toast) return;
+  dom.toast.textContent = message;
+  dom.toast.classList.add('is-visible');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    dom.toast.classList.remove('is-visible');
+  }, duration);
+}
+
+function renderDrawerContent(stats) {
+  const timeline = TIMELINE.map((item) => `
+    <div class="timeline-item${String(item.year) === String(WORLD.year) ? ' is-current' : ''}">
+      <div class="timeline-year">${esc(item.year)}<small>${esc(item.era)}</small></div>
+      <div class="timeline-copy"><b>${esc(item.title)}</b><span>${esc(item.text)}</span></div>
+    </div>`).join('');
+  const sources = SOURCES.map((source, index) => `
+    <div class="source-item" id="source-${esc(source.id)}">
+      <span class="source-title"><span class="source-index">${pad2(index + 1)}</span>${esc(source.title)}</span>
+      <a class="source-link" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a>
+      <p class="source-note">${esc(source.note)}</p>
+    </div>`).join('');
+
+  dom.drawerContent.innerHTML = `
+    <section>
+      <h3>关于这幅图</h3>
+      <p>本图取<strong>清嘉庆八年（1803）</strong>为断面。其年左辅纂修《嘉庆合肥县志》成书，卷首《合肥县傅郭城图》详细画出七门、金斗河、九曲水、街巷、官学、贡院、祠庙与城外河湖。它不是把明嘉靖版换一个年号，而是以这幅<strong>清代城图为主底图</strong>重新取舍的庐州府城示意复原。</p>
+      <div class="note-box">底图的绘者是清人，观察的是嘉庆年间的庐州城。清代府城沿用明代城垣与城内水系大格局，但二百余年间官署、祠庙、书院和会馆已有兴废改建。本图优先采用清嘉庆图与嘉庆《合肥县志》能直接支持的建筑和名称；文中所引现代研究只为解释沿革，不把现代街景倒灌进1803年。</div>
+    </section>
+
+    <section>
+      <h3>底图参照</h3>
+      <p><strong>《合肥县傅郭城图》</strong>为清嘉庆《合肥县志》卷首之图（嘉庆八年，1803；1981年重印本）。它不同于万历府志的写景式城图，城内标出的清代科举试院、天后宫、鼓楼、奎星楼等，是本版的直接依据或时代空间线索。扫描原图藏印信息见 reference/README.md；古图并非实测，不能量取精确米数。</p>
+      <a class="reference-figure" href="../reference/hefei-county-map-1803.png" target="_blank" rel="noopener">
+        <img src="../reference/hefei-county-map-1803-preview.jpg" alt="清嘉庆八年《合肥县傅郭城图》" loading="lazy" decoding="async">
+        <span>清嘉庆八年《合肥县傅郭城图》· 点击查看原始大图</span>
+      </a>
+      <a class="reference-figure" href="../reference/chronology/timeline-wanli-to-guangxu.jpg" target="_blank" rel="noopener">
+        <img src="../reference/chronology/timeline-wanli-to-guangxu.jpg" alt="从明万历到清光绪的庐州府城图时序" loading="lazy" decoding="async">
+        <span>从万历到光绪的城图时序：本图位于明万历图与光绪图之间</span>
+      </a>
+    </section>
+
+    <section>
+      <h3>七门、水关与城内水系</h3>
+      <p>清嘉庆八年城图仍作七门：东为<strong>威武、时雍</strong>，南为<strong>南薰、德胜</strong>，西为<strong>西平、水西</strong>，北为<strong>拱辰</strong>；水关二跨水西、时雍之间。南面仍是德胜在西、南薰在东。城门楼、瓮城和桥梁在清代多有修葺，现以类型化城楼、月城、水关与桥示意。</p>
+      <p>嘉庆《合肥县志》卷三“城内街巷”把北门大街一路南接鼓楼、镇淮楼、奎星楼；小东门大街西为奎星楼，又西为饭巷口，即西门大街；县桥大街北首为清华庵，南接后大街，其北为惠政桥即县桥。本版据这些街巷文字校核城中楼桥的名称与相对位置。</p>
+      <p>水系方面，金斗河自西水关入、穿城东出；九曲水在城内西南曲折，嘉庆县志及其诗桥资料保留九座旧桥的名称。南淝河仍是城北、城东护城河所依的干流，过大东门附近折东；城西、城南的护城河仍与它成连续水带。城东北的<strong>窦家池</strong>即古逍遥津，“窦家池”是清嘉庆图上的名称。</p>
+    </section>
+
+    <section>
+      <h3>清嘉庆八年新增或改称的建筑</h3>
+      <p><strong>庐州府试院（贡院）</strong>：嘉庆八年《合肥县傅郭城图》在县学西侧题“贡院”；《合肥全攻略》据方志梳理其沿革为明正学书院、清初庐州书院（庐阳书院）及督学试院，并引嘉庆《合肥县志》所载照墙、大牌楼、仪门、龙门、东西考棚、大堂、二堂、上房、包公祠、土地祠等。三维以带门厅、讲堂、后院和“贡院”匾的院落示意，不臆造36间考棚；原址后毁于咸丰战火，同治移建不在本图内。</p>
+      <p><strong>天后宫（福建会馆）</strong>：清乾隆年间福建旅肥同乡建，祀天后妈祖；《续修庐州府志》记“天后宫在县桥东，闽人公建，嘉庆七年重修”。嘉庆七年恰在本图断代前一年。三维只据“县桥东”放在县桥东偏南的示意地块，以会馆式庙宇示意，不能当作实测院址。</p>
+      <p><strong>请称与别称</strong>：镇淮楼清人俗称鼓楼；四牌楼旧名奎楼、魁楼；逍遥津在嘉庆图上作窦家池。本版在这几处保留旧名并注明清人的习称，便于和明代版对读。</p>
+    </section>
+
+    <section>
+      <h3>与明嘉靖版的不同取舍</h3>
+      <div class="note-box">明代版的 32 处万历图新辨寺观祠祀、仓廪、公廨与坛祠，多属明后期或更晚的图像信息；明末战火之后是否仍以原形存在，需另有清嘉庆图或方志互证。本版不把明代增补照搬到 1803 年：原明版中的庐州卫、察院公馆、万历府治图的 32 处新增、以及只在明万历时见到的放生池，均不列作嘉庆八年的确定建筑。府学、县学、府署、县署、城隍庙、明教寺、镇淮楼、四牌楼、包公祠等确在清代延续或有明确清图依据的，保留并改写为清代语境。</div>
+      <p>这并不意味着那些建筑在1803年就绝对不存在；例如部分寺观在清代仍见于方志。本版采用的是“清代断代优先、证据不足不列为确定建筑”的取舍，待有更清晰的《合肥县傅郭城图》逐项校读或清代志书详查后再补。</p>
+    </section>
+
+    <section>
+      <h3>必须说明的不确定性</h3>
+      <ul class="method-list">
+        <li><strong>示意图不是实测：</strong>《合肥县傅郭城图》是写景式城图，没有统一比例尺；城内建筑为了可读而放大，门址、院界、街巷宽度、房屋数量和建筑形制均为示意。</li>
+        <li><strong>贡院的搬迁：</strong>庐阳书院／试院在不同时期有迁移，地方文献对嘉庆八年的地点记载仍有歧义；本版按《傅郭城图》上的“贡院”题名与县学西邻的关系定位，不把明代景贤书院或民国贡院旧址混入。</li>
+        <li><strong>天后宫的年代：</strong>乾隆年间始建、嘉庆七年重修有清代方志与今人研究互证，但院界、朝向和庙制没有详图；模型只示“县桥东”的大致位置。</li>
+        <li><strong>名与实的边界：</strong>“鼓楼”“奎楼”是清人对既有楼阁的俗称或功能称谓，不另造第二座楼；“窦家池”与逍遥津是同一池沼的前后名称。</li>
+        <li><strong>后续变化不在图内：</strong>咸丰战火、同治间试院与县学互换地基、现存光绪城隍庙与包公祠格局，都是1803年之后的事，不作为本图原貌。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>沿革一瞬</h3>
+      <div class="timeline">${timeline}</div>
+    </section>
+
+    <section>
+      <h3>史料出处与延伸阅读</h3>
+      <p>下表包括原共用来源和清版新增的《嘉庆合肥县志》街巷志点校本、天后宫研究。带年份的现代论文和网页，只用于解释建筑沿革、名称和相对方位，不代表其结论可直接视为1803年测绘；部分共用的明代图像来源仅供比较，不用于清代建筑的直接定位。</p>
+      <div class="sources-list">${sources}</div>
+    </section>
+  `;
+}
+
+function openDrawer(sourceId = null) {
+  stopAutoTour(false);
+  drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  dom.drawer.classList.add('is-open');
+  dom.drawerBackdrop.classList.add('is-open');
+  dom.drawer.setAttribute('aria-hidden', 'false');
+  dom.drawerBackdrop.setAttribute('aria-hidden', 'false');
+  if (!dom.drawer.dataset.populated && city) {
+    renderDrawerContent(city.stats);
+    dom.drawer.dataset.populated = 'true';
+  }
+  requestAnimationFrame(() => {
+    dom.drawerClose.focus({ preventScroll: true });
+    if (sourceId) {
+      const target = document.getElementById(`source-${sourceId}`);
+      if (target) {
+        target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+        target.classList.add('is-highlighted');
+        setTimeout(() => target.classList.remove('is-highlighted'), 2200);
+      }
+    }
+  });
+}
+
+function closeDrawer() {
+  dom.drawer.classList.remove('is-open');
+  dom.drawerBackdrop.classList.remove('is-open');
+  dom.drawer.setAttribute('aria-hidden', 'true');
+  dom.drawerBackdrop.setAttribute('aria-hidden', 'true');
+  if (drawerReturnFocus && typeof drawerReturnFocus.focus === 'function') {
+    drawerReturnFocus.focus({ preventScroll: true });
+  }
+  drawerReturnFocus = null;
+}
+
+function openMobilePanel() {
+  dom.leftPanel.classList.add('is-open');
+  dom.mobileMenu.setAttribute('aria-expanded', 'true');
+  document.body.classList.add('guide-open');
+}
+
+function closeMobilePanel() {
+  dom.leftPanel.classList.remove('is-open');
+  dom.mobileMenu.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('guide-open');
+}
+
+/* -------------------------------------------------------------------------- */
+/* Selection raycasting                                                        */
+/* -------------------------------------------------------------------------- */
+
+function isVisibleInTree(object) {
+  let node = object;
+  while (node) {
+    if (node.visible === false) return false;
+    node = node.parent;
+  }
+  return true;
+}
+
+function findHotspotId(object) {
+  let node = object;
+  while (node) {
+    if (node.userData && node.userData.hotspotId) return node.userData.hotspotId;
+    node = node.parent;
+  }
+  return null;
+}
+
+function handleCanvasClick(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+  const roots = city.selectableRoots.filter(isVisibleInTree);
+  const hits = raycaster.intersectObjects(roots, true);
+  for (const hit of hits) {
+    const id = findHotspotId(hit.object);
+    if (id) {
+      stopAutoTour(false);
+      selectHotspot(id);
+      return;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* HUD updates                                                                 */
+/* -------------------------------------------------------------------------- */
+
+function updateCompass() {
+  const azimuth = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+  dom.compassRose.style.transform = `rotate(${azimuth}rad)`;
+}
+
+function updateScale() {
+  camera.getWorldDirection(tempForward);
+  tempRight.crossVectors(tempForward, camera.up).normalize();
+  const base = tempP0.copy(controls.target);
+  base.project(camera);
+  const width = window.innerWidth;
+  const candidates = [100, 200, 500, 1000, 2000, 3000];
+  let best = { meters: 3000, pixels: 0 };
+  let bestScore = Infinity;
+  for (const meters of candidates) {
+    tempP1.copy(controls.target).addScaledVector(tempRight, meters / WORLD.unitMeters).project(camera);
+    const pixels = Math.abs((tempP1.x - base.x) * width * 0.5);
+    if (!Number.isFinite(pixels) || pixels < 34 || pixels > 180) continue;
+    const score = Math.abs(pixels - 90);
+    if (score < bestScore) {
+      best = { meters, pixels };
+      bestScore = score;
+    }
+  }
+  dom.scaleLabel.textContent = best.meters >= 1000 ? `约 ${best.meters / 1000} 公里` : `约 ${best.meters} 米`;
+  dom.scaleLine.style.width = `${Math.max(46, Math.min(178, best.pixels || 80))}px`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Event wiring                                                                */
+/* -------------------------------------------------------------------------- */
+
+function setupEvents() {
+  // info card: allow-listed delegation
+  dom.infoPanel.addEventListener('click', (event) => {
+    const source = event.target.closest('.source-chip');
+    if (source) {
+      openDrawer(source.dataset.source);
+      return;
+    }
+    const nav = event.target.closest('[data-tour-delta]');
+    if (nav) {
+      stopAutoTour(false);
+      const current = selectedId ? TOUR.findIndex((stop) => stop.id === selectedId) : -1;
+      goTour((current >= 0 ? current : 0) + Number(nav.dataset.tourDelta));
+      return;
+    }
+    const start = event.target.closest('[data-tour-start]');
+    if (start) {
+      stopAutoTour(false);
+      goTour(Number(start.dataset.tourStart || 0));
+    }
+  });
+
+  dom.infoClose.addEventListener('click', () => closeInfo());
+  dom.btnOverview.addEventListener('click', () => {
+    stopAutoTour(false);
+    showOverview({ openInfo: true, fly: true });
+  });
+  dom.btnAutoTour.addEventListener('click', () => {
+    if (autoTourActive) stopAutoTour(true);
+    else startAutoTour();
+  });
+  dom.btnNotes.addEventListener('click', () => openDrawer());
+  dom.drawerClose.addEventListener('click', closeDrawer);
+  dom.drawerBackdrop.addEventListener('click', closeDrawer);
+  dom.mobileMenu.addEventListener('click', () => {
+    if (dom.leftPanel.classList.contains('is-open')) closeMobilePanel();
+    else openMobilePanel();
+  });
+  dom.leftClose.addEventListener('click', closeMobilePanel);
+
+  dom.btnFullscreen.addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        showToast('已进入全屏');
+      } else {
+        await document.exitFullscreen();
+        showToast('已退出全屏');
+      }
+    } catch {
+      showToast('当前浏览器未允许全屏');
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    const active = Boolean(document.fullscreenElement);
+    dom.btnFullscreen.classList.toggle('is-active', active);
+    dom.btnFullscreen.title = active ? '退出全屏' : '切换全屏';
+    dom.btnFullscreen.setAttribute('aria-label', active ? '退出全屏' : '切换全屏');
+  });
+
+  dom.compass.addEventListener('click', () => {
+    cancelCameraTween();
+    stopAutoTour(false);
+    const target = controls.target.clone();
+    const dx = camera.position.x - target.x;
+    const dz = camera.position.z - target.z;
+    const radius = Math.hypot(dx, dz) || 1;
+    const height = Math.max(25, camera.position.y - target.y);
+    flyTo([target.x, target.y, target.z], [target.x, target.y + height, target.z + radius], 850);
+    showToast('已回正北');
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (dom.drawer.classList.contains('is-open')) {
+      closeDrawer();
+    } else if (dom.leftPanel.classList.contains('is-open')) {
+      closeMobilePanel();
+    } else if (dom.infoPanel.classList.contains('is-open')) {
+      closeInfo();
+    }
+  });
+
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+
+  // cancel a camera flight when the user takes control
+  dom.canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    cancelCameraTween();
+    stopAutoTour(false);
+    pointerDown = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      time: performance.now(),
+    };
+  }, { capture: true });
+
+  dom.canvas.addEventListener('pointerup', (event) => {
+    if (!pointerDown || pointerDown.id !== event.pointerId) return;
+    const moved = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y);
+    const held = performance.now() - pointerDown.time;
+    pointerDown = null;
+    if (moved < 7 && held < 700) handleCanvasClick(event.clientX, event.clientY);
+  });
+
+  dom.canvas.addEventListener('pointercancel', () => { pointerDown = null; });
+  dom.canvas.addEventListener('wheel', () => {
+    cancelCameraTween();
+    stopAutoTour(false);
+  }, { capture: true, passive: true });
+
+  controls.addEventListener('start', () => {
+    stopAutoTour(false);
+  });
+
+  window.addEventListener('hashchange', () => {
+    const id = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+    if (id && hotspotsById.has(id)) selectHotspot(id, { noHash: true });
+  });
+}
+
+function onResize() {
+  if (!renderer || !camera) return;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  measureLabels();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Animation loop                                                              */
+/* -------------------------------------------------------------------------- */
+
+function setupSelectionRing() {
+  const geometry = new THREE.RingGeometry(0.91, 1, 72);
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xf0cd87,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  selectionRing = new THREE.Mesh(geometry, material);
+  selectionRing.rotation.x = -Math.PI / 2;
+  selectionRing.renderOrder = 8;
+  selectionRing.visible = false;
+  selectionRing.userData.baseScale = 4;
+  scene.add(selectionRing);
+}
+
+function setupBanners() {
+  bannerNodes = [];
+  scene.traverse((object) => {
+    if (object.userData && object.userData.isBanner) {
+      object.castShadow = false;
+      bannerNodes.push(object);
+    }
+  });
+}
+
+function updateBoats(delta) {
+  if (!city) return;
+  const boats = city.water.movingBoats;
+  for (let i = 0; i < boats.length; i++) {
+    const boat = boats[i];
+    boat.t = (boat.t + delta * boat.speed) % 1;
+    if (boat.t < 0) boat.t += 1;
+    const point = boat.curve.getPointAt(boat.t);
+    const tangent = boat.curve.getTangentAt(boat.t);
+    const length = Math.hypot(tangent.x, tangent.z) || 1;
+    const nx = -tangent.z / length;
+    const nz = tangent.x / length;
+    boat.group.position.set(
+      point.x + nx * boat.lateral,
+      boat.y + Math.sin(elapsed * 1.7 + i * 1.3) * 0.018,
+      point.z + nz * boat.lateral,
+    );
+    boat.group.rotation.y = Math.atan2(tangent.x, tangent.z);
+    boat.group.rotation.z = Math.sin(elapsed * 1.35 + i * 2.1) * 0.018;
+  }
+}
+
+function updateBanners() {
+  for (const banner of bannerNodes) {
+    const base = banner.userData.bannerBase;
+    if (!base) continue;
+    const position = banner.geometry.attributes.position;
+    const array = position.array;
+    const phase = banner.userData.bannerPhase || 0;
+    for (let i = 0; i < array.length; i += 3) {
+      const bx = base[i];
+      const by = base[i + 1];
+      const bz = base[i + 2];
+      const strength = 0.035 + Math.abs(bx) * 0.04 + Math.abs(by) * 0.012;
+      array[i + 2] = bz + Math.sin(elapsed * 2.1 + bx * 2.2 + by * 0.7 + phase) * strength;
+    }
+    position.needsUpdate = true;
+  }
+}
+
+function renderLoop(now) {
+  const delta = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  elapsed += delta;
+  frameNumber++;
+
+  let tweening = false;
+  if (camTween) tweening = updateCameraTween(now);
+
+  if (!tweening) {
+    controls.update();
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -185, 185);
+    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -155, 155);
+    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0, 14);
+  }
+
+  if (city) {
+    updateBoats(delta);
+    updateBanners();
+    if (waterBumpMap) {
+      waterBumpMap.offset.x = (elapsed * 0.0075) % 1;
+      waterBumpMap.offset.y = (elapsed * 0.0042) % 1;
+    }
+    if (selectionRing && selectionRing.visible) {
+      const baseScale = selectionRing.userData.baseScale || 4;
+      selectionRing.scale.setScalar(baseScale * (1 + Math.sin(elapsed * 2.5) * 0.02));
+      selectionRing.material.opacity = 0.32 + Math.sin(elapsed * 2.5 + 0.9) * 0.09;
+    }
+    updateLabels();
+    updateCompass();
+    if (frameNumber % 5 === 0) updateScale();
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Boot                                                                        */
+/* -------------------------------------------------------------------------- */
+
+function showFatal(message) {
+  dom.loading.classList.remove('is-done');
+  const title = dom.loading.querySelector('.loading-title');
+  const note = dom.loading.querySelector('.loading-note');
+  const sub = dom.loading.querySelector('.loading-sub');
+  const bar = dom.loading.querySelector('.loading-bar');
+  if (title) title.textContent = '城图未能展开';
+  if (sub) sub.textContent = 'WebGL 渲染失败';
+  if (note) note.textContent = message;
+  if (bar) bar.style.display = 'none';
+  document.body.classList.remove('is-loading');
+  dom.app.style.opacity = '1';
+  console.error(message);
+}
+
+async function init() {
+  const start = performance.now();
+  setupRenderer();
+  setupScene();
+
+  // let the loading screen paint before procedural generation starts
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  city = buildCity(scene);
+  if (city.textures && city.textures.waterBump) {
+    waterBumpMap = city.textures.waterBump;
+  }
+  // sharpen the surfaces that will be seen at oblique angles
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  for (const texture of Object.values(city.textures)) {
+    if (texture && typeof texture === 'object' && 'anisotropy' in texture) texture.anisotropy = anisotropy;
+  }
+
+  setupSelectionRing();
+  setupBanners();
+  for (const boat of city.water.movingBoats) {
+    boat.group.traverse((object) => { object.castShadow = false; });
+  }
+  // The city itself is static; freeze the shadow maps and refresh them only when a layer changes.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  buildTourList();
+  buildLayerList();
+  createLabels();
+  setupEvents();
+  renderDrawerContent(city.stats);
+  dom.drawer.dataset.populated = 'true';
+
+  // initial camera: high and far, then settle into the city
+  camera.position.fromArray(WORLD.opening.position);
+  controls.target.fromArray(WORLD.opening.target);
+  controls.update();
+
+  // first render before revealing the interface
+  renderer.render(scene, camera);
+  updateLabels();
+  updateCompass();
+  updateScale();
+
+  const remaining = Math.max(0, 720 - (performance.now() - start));
+  if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+  dom.loading.classList.add('is-done');
+  document.body.classList.remove('is-loading');
+  document.body.classList.add('is-ready');
+
+  renderer.setAnimationLoop(renderLoop);
+  sceneReady = true;
+
+  const hashId = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+  if (hashId && hotspotsById.has(hashId)) {
+    selectHotspot(hashId, { duration: 2400, noHash: true });
+  } else {
+    showOverview({
+      openInfo: !isMobile(),
+      fly: false,
+      noHash: true,
+    });
+    const overview = WORLD.camera.overview;
+    flyTo(overview.target, overview.position, 2600);
+  }
+
+  window.__LUZHOU__ = {
+    scene,
+    camera,
+    controls,
+    renderer,
+    city,
+    hotspots: HOTSPOTS,
+    tour: TOUR,
+    get selectedId() { return selectedId; },
+    get autoTourActive() { return autoTourActive; },
+    focusHotspot: (id) => selectHotspot(id),
+    overview: () => showOverview({ openInfo: true, fly: true }),
+    setLayer: (id, visible) => setLayerVisible(id, visible),
+    openDrawer,
+    closeDrawer,
+    showToast,
+  };
+  window.__LUZHOU_READY__ = true;
+}
+
+init().catch((error) => {
+  const message = error && error.message ? error.message : '未知错误';
+  showFatal(`无法生成三维场景：${message}`);
+});

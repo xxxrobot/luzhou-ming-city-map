@@ -2,9 +2,9 @@
 
 项目根目录的 [LICENSE](LICENSE) 为 MIT 许可证，覆盖本项目作者创作的：
 
-- `src/`、`tests/`、`server.mjs`、`index.html` 等程序代码与样式；
-- 程序化生成的三维建筑、水系、城市模型和文字展签；
-- 本项目生成的 `screenshots/` 截图；
+- `src/`、`qing/src/`、`tests/`、`server.mjs`、`index.html`、`qing/index.html` 等程序代码与样式；
+- 程序化生成的三维建筑、水系、城市模型和文字展签（含 `qing/` 的清代版本及其新增文案）；
+- 本项目生成的 `screenshots/` 与 `qing/screenshots/` 截图；
 - `reference/wanli-reading/` 中由本项目制作、叠加的校读标注、排版与说明文字。
 
 以下第三方材料**不在本项目 MIT 授权范围内**，仍归原权利人所有或保留其原有授权状态：

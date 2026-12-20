@@ -3,11 +3,13 @@
   "version": "1.0.0",
   "private": false,
   "type": "module",
-  "description": "明代庐州城（今合肥老城）交互式 Three.js 历史地图，断代嘉靖三十五年（1556）。",
+  "description": "庐州府城（今合肥老城）交互式 Three.js 历史地图：明嘉靖三十五年（1556）版与清嘉庆八年（1803）版。",
   "scripts": {
     "start": "node server.mjs",
     "smoke": "node tests/smoke.mjs",
-    "previews": "node tests/capture-previews.mjs"
+    "smoke:qing": "node tests/qing-smoke.mjs",
+    "previews": "node tests/capture-previews.mjs",
+    "previews:qing": "node tests/capture-qing.mjs"
   },
   "engines": {
     "node": ">=18"
